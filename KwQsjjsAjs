@@ -1,0 +1,134 @@
+-- ULTRA THIN BLACK OUTLINED ESP (2025 premium style)
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Camera = workspace.CurrentCamera
+local LocalPlayer = Players.LocalPlayer
+
+local ESP = {}
+
+local function removeESP(plr)
+    if ESP[plr] then for _, v in pairs(ESP[plr]) do v:Remove() end ESP[plr] = nil end
+end
+
+local function createESP(plr)
+    if plr == LocalPlayer then return end
+    removeESP(plr)
+
+    -- Black outline box (behind)
+    local outline = Drawing.new("Square")
+    outline.Thickness = 2.5
+    outline.Filled = false
+    outline.Color = Color3.new(0,0,0)
+    outline.Transparency = 1
+
+    -- White inner box (thin)
+    local box = Drawing.new("Square")
+    box.Thickness = 1
+    box.Filled = false
+    box.Color = Color3.new(1,1,1)
+
+    -- Health bar black outline (2px total width)
+    local hbOutline = Drawing.new("Square")
+    hbOutline.Thickness = 1
+    hbOutline.Filled = false
+    hbOutline.Color = Color3.new(0,0,0)
+
+    -- Health fill (1px colored)
+    local hbFill = Drawing.new("Square")
+    hbFill.Filled = true
+
+    -- Name & Distance (clean outline)
+    local name = Drawing.new("Text")
+    name.Size = 14; name.Font = 2; name.Center = true; name.Outline = true; name.Color = Color3.new(1,1,1)
+
+    local dist = Drawing.new("Text")
+    dist.Size = 12; dist.Font = 2; dist.Center = true; dist.Outline = true; dist.Color = Color3.new(1,1,1)
+
+    ESP[plr] = {outline, box, hbOutline, hbFill, name, dist}
+
+    local conn = RunService.RenderStepped:Connect(function()
+        if not plr.Character or not plr.Character:FindFirstChild("HumanoidRootPart") or not plr.Character:FindFirstChild("Humanoid") or plr.Character.Humanoid.Health <= 0 then
+            for _, v in ESP[plr] do v.Visible = false end
+            return
+        end
+
+        local root = plr.Character.HumanoidRootPart
+        local hum = plr.Character.Humanoid
+        local head = plr.Character.Head
+        local rootPos, onScreen = Camera:WorldToViewportPoint(root.Position)
+
+        if not onScreen or (root.Position - Camera.CFrame.Position).Magnitude > 2000 then
+            for _, v in ESP[plr] do v.Visible = false end
+            return
+        end
+
+        local top = Camera:WorldToViewportPoint(head.Position + Vector3.new(0,2.6,0))
+        local bottom = Camera:WorldToViewportPoint(root.Position - Vector3.new(0,3.8,0))
+        local height = math.abs(top.Y - bottom.Y)
+        local width = height * 0.62
+
+        -- Black outline (slightly bigger)
+        outline.Size = Vector2.new(width + 3, height + 3)
+        outline.Position = Vector2.new(rootPos.X - outline.Size.X/2, rootPos.Y - outline.Size.Y/2)
+        outline.Visible = true
+
+        -- White box
+        box.Size = Vector2.new(width, height)
+        box.Position = Vector2.new(rootPos.X - width/2, rootPos.Y - height/2)
+        box.Visible = true
+
+        -- Health bar (ultra thin, left side)
+        local hbX = box.Position.X - 7
+        local hbW = 2
+
+        hbOutline.Size = Vector2.new(hbW + 1, height + 2)
+        hbOutline.Position = Vector2.new(hbX - 0.5, box.Position.Y - 1)
+        hbOutline.Visible = true
+
+        local hp = hum.Health / hum.MaxHealth
+        hbFill.Size = Vector2.new(hbW, height * hp)
+        hbFill.Position = Vector2.new(hbX, box.Position.Y + height - (height * hp))
+
+        -- Exact gradient
+        if hp >= 0.95 then
+            hbFill.Color = Color3.fromRGB(0,255,0)
+        elseif hp >= 0.70 then
+            hbFill.Color = Color3.fromRGB(173,255,47)
+        elseif hp >= 0.50 then
+            hbFill.Color = Color3.fromRGB(255,191,0)
+        elseif hp >= 0.20 then
+            hbFill.Color = Color3.fromRGB(255,70,0)
+        else
+            hbFill.Color = Color3.fromRGB(139,0,0)
+        end
+        hbFill.Visible = true
+
+        -- Name & Distance
+        name.Text = plr.DisplayName
+        name.Position = Vector2.new(rootPos.X, box.Position.Y - 18)
+        name.Visible = true
+
+        local distance = math.floor((LocalPlayer.Character.HumanoidRootPart.Position - root.Position).Magnitude)
+        dist.Text = distance .. " m"
+        dist.Position = Vector2.new(rootPos.X, box.Position.Y + height + 2)
+        dist.Visible = true
+    end)
+
+    plr.CharacterRemoving:Connect(function()
+        conn:Disconnect()
+        removeESP(plr)
+    end)
+end
+
+-- Perfect handling
+for _, plr in Players:GetPlayers() do
+    if plr.Character then createESP(plr) end
+    plr.CharacterAdded:Connect(function() task.wait(0.6) createESP(plr) end)
+end
+
+Players.PlayerAdded:Connect(function(plr)
+    plr.CharacterAdded:Connect(function() task.wait(0.6) createESP(plr) end)
+end)
+
+Players.PlayerRemoving:Connect(removeESP)
